@@ -84,6 +84,15 @@ function normalizeFieldName(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+function filterValueMatchesField(value: FilterValue, field: SearchFilterField) {
+  const type = field.type.toLowerCase();
+  if (Array.isArray(value)) return type.includes("array") || type.includes("list") || type.includes("[]");
+  if (typeof value === "number") return type.includes("number") || type.includes("integer") || type.includes("float");
+  if (typeof value === "boolean") return type.includes("boolean");
+  if (value && typeof value === "object") return type.includes("object") || type.includes("json");
+  return !type.includes("array") && !type.includes("list") && !type.includes("[]");
+}
+
 export function mapCompanyFiltersToPeople(
   filters: Record<string, FilterValue>,
   peopleFields: SearchFilterField[],
@@ -94,12 +103,10 @@ export function mapCompanyFiltersToPeople(
   const normalized = new Map(peopleFields.map((field) => [normalizeFieldName(field.name), field.name]));
 
   for (const [key, value] of Object.entries(filters)) {
-    const candidates = [
-      key,
-      `company_${key}`,
-      `current_company_${key}`,
-      key.replace(/^companies_/, "company_"),
-    ];
+    const alreadyCompanyScoped = /^(?:current_)?compan(?:y|ies)_/.test(key);
+    const candidates = alreadyCompanyScoped
+      ? [key, key.replace(/^companies_/, "company_")]
+      : [`company_${key}`, `current_company_${key}`];
     let match = candidates.find((candidate) => peopleNames.has(candidate));
     if (!match) {
       match = candidates
@@ -107,7 +114,8 @@ export function mapCompanyFiltersToPeople(
         .map((candidate) => normalized.get(candidate))
         .find(Boolean);
     }
-    if (match) mapped[match] = value;
+    const target = match ? peopleFields.find((field) => field.name === match) : null;
+    if (match && target && filterValueMatchesField(value, target)) mapped[match] = value;
     else unsupported.push(key);
   }
 
@@ -119,8 +127,31 @@ export function buildRoutineInputs(row: ClayRecord, routine: RoutineConfig) {
     routine.inputMappings
       .filter((mapping) => mapping.inputKey.trim())
       .map((mapping) => {
-        const source = getPath(row, mapping.sourcePath.trim());
-        return [mapping.inputKey.trim(), source ?? mapping.fallback ?? ""];
+        const inputKey = mapping.inputKey.trim();
+        const mappedValue = getPath(row, mapping.sourcePath.trim());
+        const resolved = mappedValue != null && mappedValue !== ""
+          ? mappedValue
+          : inputKey === "company_domain"
+            ? valueAtFirstPath(row, [
+                "company.domain",
+                "current_company.domain",
+                "latest_experience_company_domain",
+                "company_domain",
+                "domain",
+                "website",
+              ])
+            : undefined;
+        const source = inputKey === "company_domain" && typeof resolved === "string"
+          ? (() => {
+              try {
+                return new URL(resolved.startsWith("http") ? resolved : `https://${resolved}`)
+                  .hostname.replace(/^www\./, "").toLowerCase();
+              } catch {
+                return resolved.replace(/^https?:\/\//, "").split("/")[0].replace(/^www\./, "").toLowerCase();
+              }
+            })()
+          : resolved;
+        return [inputKey, source == null || source === "" ? mapping.fallback ?? "" : source];
       }),
   );
 }

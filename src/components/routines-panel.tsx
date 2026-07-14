@@ -2,6 +2,7 @@
 
 import {
   Braces,
+  BriefcaseBusiness,
   Boxes,
   Check,
   Pencil,
@@ -24,6 +25,7 @@ import type {
   RoutineInputMapping,
   RoutineKind,
   RoutineOutputMapping,
+  RoutineUseCase,
 } from "./prospector-types";
 import { createId } from "./prospector-utils";
 
@@ -31,12 +33,16 @@ export interface RoutinesPanelProps {
   routines: RoutineConfig[];
   onChange: (routines: RoutineConfig[]) => void;
   onClose?: () => void;
+  initialStarter?: RoutineUseCase | null;
+  initialRoutineId?: string | null;
+  onStarterOpened?: () => void;
 }
 
 interface RoutineDraft {
   name: string;
   routineId: string;
   kind: RoutineKind;
+  useCase: RoutineUseCase;
   description: string;
   inputMappings: RoutineInputMapping[];
   outputMappings: RoutineOutputMapping[];
@@ -72,6 +78,12 @@ const KIND_LABELS: Record<RoutineKind, string> = {
   workflow: "Workflow (Alpha)",
 };
 
+const USE_CASE_LABELS: Record<RoutineUseCase, string> = {
+  general: "General enrichment",
+  work_email: "Work email action",
+  company_job_openings: "Company jobs action",
+};
+
 function blankInputMapping(): RoutineInputMapping {
   return {
     id: createId("input"),
@@ -94,6 +106,7 @@ function blankDraft(kind: RoutineKind): RoutineDraft {
     name: "",
     routineId: "",
     kind,
+    useCase: "general",
     description: "",
     inputMappings: [blankInputMapping()],
     outputMappings: [blankOutputMapping()],
@@ -105,6 +118,7 @@ function enrichWorkEmailDraft(): RoutineDraft {
     name: "Enrich work email",
     routineId: "",
     kind: "clay_function",
+    useCase: "work_email",
     description:
       "Append a work email to a prospect row using a Clay-managed enrichment routine.",
     inputMappings: [
@@ -137,11 +151,31 @@ function enrichWorkEmailDraft(): RoutineDraft {
   };
 }
 
+function companyJobOpeningsDraft(): RoutineDraft {
+  return {
+    name: "Company job openings",
+    routineId: "",
+    kind: "clay_function",
+    useCase: "company_job_openings",
+    description: "Append current company job openings and hiring signals to selected prospects.",
+    inputMappings: [
+      {
+        id: createId("input"),
+        inputKey: "company_domain",
+        sourcePath: "company_domain",
+        fallback: "",
+      },
+    ],
+    outputMappings: [],
+  };
+}
+
 function draftFromRoutine(routine: RoutineConfig): RoutineDraft {
   return {
     name: routine.name,
     routineId: routine.routineId,
     kind: routine.kind,
+    useCase: routine.useCase ?? "general",
     description: routine.description,
     inputMappings: routine.inputMappings.map((mapping) => ({ ...mapping })),
     outputMappings: routine.outputMappings.map((mapping) => ({ ...mapping })),
@@ -178,6 +212,9 @@ function RoutineCard({
       <div className="routine-card-copy">
         <h4>{routine.name}</h4>
         <p>{routine.description || "No description added."}</p>
+        {routine.useCase && routine.useCase !== "general" ? (
+          <span className="routine-use-case-pill">Prospector · {USE_CASE_LABELS[routine.useCase]}</span>
+        ) : null}
       </div>
 
       <dl className="routine-card-details">
@@ -285,9 +322,16 @@ function RoutineCollection({
   );
 }
 
-export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProps) {
-  const [draft, setDraft] = useState<RoutineDraft | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+export function RoutinesPanel({ routines, onChange, onClose, initialStarter, initialRoutineId, onStarterOpened }: RoutinesPanelProps) {
+  const initialRoutine = routines.find((routine) => routine.id === initialRoutineId) ?? null;
+  const [draft, setDraft] = useState<RoutineDraft | null>(() => {
+    if (initialRoutine) return draftFromRoutine(initialRoutine);
+    if (initialStarter === "company_job_openings") return companyJobOpeningsDraft();
+    if (initialStarter === "work_email") return enrichWorkEmailDraft();
+    if (initialStarter === "general") return blankDraft("clay_function");
+    return null;
+  });
+  const [editingId, setEditingId] = useState<string | null>(initialRoutine?.id ?? null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const titleId = useId();
@@ -298,6 +342,10 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
   const customFunctions = routines.filter((routine) => routine.kind === "custom_function");
   const workflows = routines.filter((routine) => routine.kind === "workflow");
   const functionCount = clayFunctions.length + customFunctions.length;
+
+  useEffect(() => {
+    if (initialStarter || initialRoutineId) onStarterOpened?.();
+  }, [initialRoutineId, initialStarter, onStarterOpened]);
 
   useEffect(() => {
     if (!draft) return;
@@ -320,6 +368,13 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
     setEditingId(null);
     setFormError(null);
     setDraft(enrichWorkEmailDraft());
+  }
+
+  function openJobsStarter() {
+    setPendingDeleteId(null);
+    setEditingId(null);
+    setFormError(null);
+    setDraft(companyJobOpeningsDraft());
   }
 
   function openEdit(routine: RoutineConfig) {
@@ -395,6 +450,13 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
       setFormError("Every input mapping needs both a routine input key and a prospect field path.");
       return;
     }
+    if (
+      draft.useCase === "company_job_openings" &&
+      !inputMappings.some((mapping) => mapping.inputKey.toLowerCase() === "company_domain")
+    ) {
+      setFormError("The Company job openings action requires a company_domain input mapping.");
+      return;
+    }
     if (outputMappings.some((mapping) => !mapping.resultPath || !mapping.columnLabel)) {
       setFormError("Every output mapping needs both a result path and a column label.");
       return;
@@ -405,6 +467,13 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
       )
     ) {
       setFormError("That routine ID is already configured. Edit the existing routine instead.");
+      return;
+    }
+    if (
+      draft.useCase !== "general" &&
+      routines.some((routine) => routine.id !== editingId && routine.useCase === draft.useCase)
+    ) {
+      setFormError(`Another routine already owns the ${USE_CASE_LABELS[draft.useCase].toLowerCase()}. Edit that routine or mark it as general enrichment first.`);
       return;
     }
 
@@ -418,6 +487,7 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
                 name,
                 routineId,
                 kind: draft.kind,
+                useCase: draft.useCase,
                 description: draft.description.trim(),
                 inputMappings,
                 outputMappings,
@@ -432,6 +502,7 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
         name,
         routineId,
         kind: draft.kind,
+        useCase: draft.useCase,
         description: draft.description.trim(),
         inputMappings,
         outputMappings,
@@ -561,6 +632,27 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
                 </button>
               </footer>
             </article>
+            <article className="routine-card routine-starter-card jobs-starter-card">
+              <div className="routine-card-topline">
+                <span className="routine-kind-mark routine-kind-mark-starter" aria-hidden="true">
+                  <BriefcaseBusiness size={17} strokeWidth={2} />
+                </span>
+                <span className="template-pill">CPJ starter</span>
+              </div>
+              <div className="routine-card-copy">
+                <h4>Company job openings</h4>
+                <p>Append current openings once per unique company and share the result across its people.</p>
+              </div>
+              <div className="routine-starter-note">
+                <strong>Routine ID not included</strong>
+                <p>Paste your workspace Function ID, then confirm its company-domain input mapping.</p>
+              </div>
+              <footer className="routine-card-actions">
+                <button className="secondary-button" type="button" onClick={openJobsStarter}>
+                  Use jobs starter
+                </button>
+              </footer>
+            </article>
           </RoutineCollection>
 
           <RoutineCollection
@@ -674,6 +766,25 @@ export function RoutinesPanel({ routines, onChange, onClose }: RoutinesPanelProp
                       </option>
                     ))}
                   </select>
+                </label>
+
+                <label className="form-field">
+                  <span className="form-label">Use in Prospector</span>
+                  <select
+                    value={draft.useCase}
+                    onChange={(event) =>
+                      setDraft((current) =>
+                        current
+                          ? { ...current, useCase: event.target.value as RoutineUseCase }
+                          : current,
+                      )
+                    }
+                  >
+                    <option value="general">General enrichment</option>
+                    <option value="work_email">Work email</option>
+                    <option value="company_job_openings">Company job openings</option>
+                  </select>
+                  <span className="form-hint">This controls which one-click action appears in prospect results.</span>
                 </label>
               </div>
 

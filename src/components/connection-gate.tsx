@@ -61,7 +61,7 @@ export function ConnectionGate({ onConnected }: ConnectionGateProps) {
           </p>
 
           <div className="connection-capabilities" aria-label="Product capabilities">
-            <div><span className="capability-icon coral"><Check size={16} /></span><span><strong>People + companies</strong>Conjoin firmographic and persona filters</span></div>
+            <div><span className="capability-icon coral"><Check size={16} /></span><span><strong>People + companies</strong>Combine firmographic and persona filters</span></div>
             <div><span className="capability-icon lavender"><Check size={16} /></span><span><strong>Any Clay Routine</strong>Append enrichment directly to results</span></div>
             <div><span className="capability-icon lime"><Check size={16} /></span><span><strong>Rep-ready output</strong>Inspect profiles and export safe CSVs</span></div>
           </div>

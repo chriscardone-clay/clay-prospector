@@ -20,6 +20,16 @@ describe("API request schemas", () => {
     ).toBe(false);
   });
 
+  it("does not invent Jobs as a Clay Search source", () => {
+    expect(
+      searchRequestSchema.safeParse({
+        sourceType: "jobs",
+        filters: {},
+        limit: 100,
+      }).success,
+    ).toBe(false);
+  });
+
   it("normalizes and deduplicates up to 5,000 book domains", () => {
     const parsed = searchRequestSchema.parse({
       sourceType: "companies",

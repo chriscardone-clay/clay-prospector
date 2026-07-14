@@ -27,6 +27,20 @@ describe("prospector utilities", () => {
     expect(result.unsupported).toEqual(["technologies_include"]);
   });
 
+  it("does not guess that a generic company location is a person location", () => {
+    expect(mapCompanyFiltersToPeople(
+      { location_include: ["London"] },
+      [{ name: "location_include", type: "string[]" }],
+    )).toEqual({ mapped: {}, unsupported: ["location_include"] });
+  });
+
+  it("does not migrate a legacy company value into an incompatible People field", () => {
+    expect(mapCompanyFiltersToPeople(
+      { industries_include: ["Software"] },
+      [{ name: "company_industries_include", type: "string" }],
+    )).toEqual({ mapped: {}, unsupported: ["industries_include"] });
+  });
+
   it("only allows safe HTTPS LinkedIn profile URLs", () => {
     expect(safeExternalUrl("https://www.linkedin.com/in/ada", "linkedin")).toContain("linkedin.com/in/ada");
     expect(safeExternalUrl("https://example.com/in/ada", "linkedin")).toBeNull();
@@ -52,6 +66,33 @@ describe("prospector utilities", () => {
     expect(buildRoutineInputs({ name: "Ada Lovelace", company: {} }, routine)).toEqual({
       full_name: "Ada Lovelace",
       domain: "example.com",
+    });
+  });
+
+  it("finds a company domain across common People and Company result shapes", () => {
+    const routine: RoutineConfig = {
+      id: "jobs-routine",
+      name: "Company job openings",
+      routineId: "function:t_jobs",
+      kind: "clay_function",
+      description: "",
+      inputMappings: [{ id: "domain", inputKey: "company_domain", sourcePath: "company_domain" }],
+      outputMappings: [],
+      createdAt: "2026-07-14T00:00:00.000Z",
+      updatedAt: "2026-07-14T00:00:00.000Z",
+    };
+
+    expect(buildRoutineInputs({ company: { domain: "acme.com" } }, routine)).toEqual({
+      company_domain: "acme.com",
+    });
+    expect(buildRoutineInputs({ domain: "clay.com" }, routine)).toEqual({
+      company_domain: "clay.com",
+    });
+    expect(buildRoutineInputs({ website: "https://www.example.com/careers" }, routine)).toEqual({
+      company_domain: "example.com",
+    });
+    expect(buildRoutineInputs({ company_domain: "", company: { domain: "fallback.com" } }, routine)).toEqual({
+      company_domain: "fallback.com",
     });
   });
 

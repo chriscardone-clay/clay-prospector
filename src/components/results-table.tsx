@@ -2,13 +2,16 @@
 
 import {
   ArrowDownToLine,
+  BriefcaseBusiness,
   Building2,
   ChevronRight,
   ExternalLink,
   Loader2,
+  MailCheck,
   MailPlus,
   SearchX,
   Sparkles,
+  UsersRound,
   UserRoundSearch,
 } from "lucide-react";
 import type { ClayRecord, SearchSourceType } from "./prospector-types";
@@ -21,8 +24,13 @@ interface ResultsTableProps {
   onSelectedChange: (selected: Set<string>) => void;
   onOpenProfile: (row: ClayRecord) => void;
   onRunRoutine: () => void;
+  onRunWorkEmailRoutine?: () => void;
+  workEmailRoutineName?: string;
+  onRunJobsRoutine?: () => void;
+  jobRoutineName?: string;
   onExport: (scope: "selected" | "loaded") => void;
   onAddToBook?: () => void;
+  onFindPeople?: () => void;
   hasMore: boolean;
   onLoadMore: () => void;
   loading: boolean;
@@ -71,8 +79,13 @@ export function ResultsTable({
   onSelectedChange,
   onOpenProfile,
   onRunRoutine,
+  onRunWorkEmailRoutine,
+  workEmailRoutineName,
+  onRunJobsRoutine,
+  jobRoutineName,
   onExport,
   onAddToBook,
+  onFindPeople,
   hasMore,
   onLoadMore,
   loading,
@@ -88,6 +101,7 @@ export function ResultsTable({
       .filter((column) => !basePaths.has(column))
       .map((column) => ({ id: `appended-${column}`, label: column, paths: [column] })),
   ];
+  const enrichmentColumns = columns.filter((column) => column.id.startsWith("appended-"));
   const rowKeys = rows.map(rowIdentity);
   const allSelected = rows.length > 0 && rowKeys.every((key) => selected.has(key));
 
@@ -114,11 +128,17 @@ export function ResultsTable({
         </div>
         <p className="eyebrow">Your next best prospects</p>
         <h3>Build a search to reveal your market.</h3>
-        <p>Add firmographic, technographic, or persona filters on the left. Clay returns profiles you can inspect, enrich, and export.</p>
+        <p>{sourceType === "companies" ? "Choose the account signals that matter. Clay returns companies you can inspect, turn into a People search, or save to an account list." : "Choose the scope, persona, and optional timing signals that matter. Clay returns people you can inspect, enrich, and export."}</p>
         <div className="empty-tips">
-          <span><strong>01</strong> Choose a signal</span>
-          <span><strong>02</strong> Search Clay</span>
-          <span><strong>03</strong> Enrich the winners</span>
+          {sourceType === "companies" ? <>
+            <span><strong>01</strong> Set account scope</span>
+            <span><strong>02</strong> Add account signals</span>
+            <span><strong>03</strong> Review &amp; search</span>
+          </> : <>
+            <span><strong>01</strong> Set search scope</span>
+            <span><strong>02</strong> Define people &amp; roles</span>
+            <span><strong>03</strong> Review &amp; enrich</span>
+          </>}
         </div>
       </div>
     );
@@ -140,7 +160,7 @@ export function ResultsTable({
       <div className="results-empty-state compact-empty">
         <div className="empty-icon"><SearchX size={26} /></div>
         <h3>No matches yet.</h3>
-        <p>Try removing one filter or broadening a location, title, or company criterion.</p>
+        <p>{sourceType === "companies" ? "Try removing one criterion or broadening an industry, size, location, or technology signal." : "Try removing one criterion or broadening a title, seniority, location, or company signal."}</p>
       </div>
     );
   }
@@ -152,11 +172,26 @@ export function ResultsTable({
         <div className="results-actions">
           {sourceType === "companies" && onAddToBook && (
             <button type="button" className="secondary-button compact-button" disabled={selected.size === 0} onClick={onAddToBook}>
-              <Building2 size={15} /> Add to book
+              <Building2 size={15} /> Add to account list
+            </button>
+          )}
+          {sourceType === "companies" && onFindPeople && (
+            <button type="button" className="secondary-button compact-button" disabled={selected.size === 0} onClick={onFindPeople}>
+              <UsersRound size={15} /> Find people
+            </button>
+          )}
+          {onRunJobsRoutine && (
+            <button type="button" className="secondary-button compact-button jobs-action-button" disabled={selected.size === 0} onClick={onRunJobsRoutine} title={jobRoutineName ? `Run ${jobRoutineName}` : undefined}>
+              <BriefcaseBusiness size={15} /> Find job signals
+            </button>
+          )}
+          {sourceType === "people" && onRunWorkEmailRoutine && (
+            <button type="button" className="secondary-button compact-button" disabled={selected.size === 0} onClick={onRunWorkEmailRoutine} title={workEmailRoutineName ? `Run ${workEmailRoutineName}` : undefined}>
+              <MailCheck size={15} /> Find work emails
             </button>
           )}
           <button type="button" className="secondary-button compact-button" disabled={selected.size === 0} onClick={onRunRoutine}>
-            <MailPlus size={15} /> Run Routine
+            <MailPlus size={15} /> Enrich
           </button>
           <div className="export-button-group">
             <button type="button" className="secondary-button compact-button" onClick={() => onExport(selected.size > 0 ? "selected" : "loaded")}>
@@ -210,6 +245,44 @@ export function ResultsTable({
             })}
           </tbody>
         </table>
+      </div>
+
+      <div className="mobile-result-cards">
+        <label className="mobile-results-toolbar">
+          <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+          <span>Select all {rows.length.toLocaleString()} loaded results</span>
+          {selected.size > 0 && <strong>{selected.size} selected</strong>}
+        </label>
+        {rows.map((row, index) => {
+          const key = rowIdentity(row, index);
+          const linkedin = socialUrl(row);
+          return (
+            <article className={`mobile-result-card ${selected.has(key) ? "selected-row" : ""}`} key={`mobile-${key}`}>
+              <header>
+                <input type="checkbox" checked={selected.has(key)} onChange={() => toggleRow(key)} aria-label={`Select ${displayValue(valueAtFirstPath(row, columns[0].paths))}`} />
+                <button type="button" className="identity-cell" onClick={() => onOpenProfile(row)}>
+                  <span className={`record-avatar ${sourceType === "companies" ? "company-avatar" : ""}`}>{initials(row)}</span>
+                  <span><strong>{displayValue(valueAtFirstPath(row, columns[0].paths))}</strong><small>{sourceType === "people" ? displayValue(valueAtFirstPath(row, ["headline", "latest_experience_title"])) : displayValue(valueAtFirstPath(row, ["domain", "industry"]))}</small></span>
+                </button>
+              </header>
+              <dl>
+                {columns.slice(1, 4).map((column) => <div key={column.id}><dt>{column.label}</dt><dd>{displayValue(valueAtFirstPath(row, column.paths))}</dd></div>)}
+              </dl>
+              {enrichmentColumns.length > 0 && (
+                <details className="mobile-enrichment-details">
+                  <summary>Enrichment results ({enrichmentColumns.length})</summary>
+                  <dl>
+                    {enrichmentColumns.map((column) => <div key={column.id}><dt>{column.label}</dt><dd>{displayValue(valueAtFirstPath(row, column.paths))}</dd></div>)}
+                  </dl>
+                </details>
+              )}
+              <footer>
+                {linkedin && <a href={linkedin} target="_blank" rel="noopener noreferrer" className="text-button">LinkedIn <ExternalLink size={12} /></a>}
+                <button type="button" className="text-button" onClick={() => onOpenProfile(row)}>View profile <ChevronRight size={14} /></button>
+              </footer>
+            </article>
+          );
+        })}
       </div>
 
       <div className="table-footer">

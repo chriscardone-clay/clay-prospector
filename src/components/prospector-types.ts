@@ -66,11 +66,14 @@ export interface RoutineOutputMapping {
 
 export type RoutineKind = "clay_function" | "custom_function" | "workflow";
 
+export type RoutineUseCase = "general" | "work_email" | "company_job_openings";
+
 export interface RoutineConfig {
   id: string;
   name: string;
   routineId: string;
   kind: RoutineKind;
+  useCase?: RoutineUseCase;
   description: string;
   inputMappings: RoutineInputMapping[];
   outputMappings: RoutineOutputMapping[];

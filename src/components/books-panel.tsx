@@ -42,6 +42,8 @@ interface ParsedDomains {
   ignored: number;
 }
 
+const MAX_BOOK_DOMAINS = 5_000;
+
 const HEADER_WORDS = new Set([
   "account",
   "accounts",
@@ -208,6 +210,14 @@ export function BooksPanel({
 
     const name = editor.name.trim();
     if (!name) return;
+    if (!parsedDomains.domains.length) {
+      setFileError("Add at least one valid company domain before saving this account list.");
+      return;
+    }
+    if (parsedDomains.domains.length > MAX_BOOK_DOMAINS) {
+      setFileError(`Account lists can contain up to ${MAX_BOOK_DOMAINS.toLocaleString()} domains.`);
+      return;
+    }
 
     const now = new Date().toISOString();
     if (editor.bookId) {
@@ -249,21 +259,21 @@ export function BooksPanel({
         <div className="panel-header-copy">
           <p className="panel-eyebrow">Territory control</p>
           <h1 className="panel-title" id={titleId}>
-            Books of business
+            Account lists
           </h1>
           <p className="panel-description">
-            Keep prospecting focused on the accounts each rep is allowed to work.
+            Keep every rep focused on a clear, reusable account list.
           </p>
         </div>
         <button className="primary-button" type="button" onClick={openCreateEditor}>
           <Plus aria-hidden="true" size={17} strokeWidth={2.25} />
-          New book
+          New account list
         </button>
       </header>
 
-      <div className="books-summary" aria-label="Book of business summary">
+      <div className="books-summary" aria-label="Account list summary">
         <div className="summary-stat books-summary-stat">
-          <span className="summary-stat-label">Books</span>
+          <span className="summary-stat-label">Lists</span>
           <strong className="summary-stat-value">{books.length}</strong>
         </div>
         <div className="summary-stat books-summary-stat">
@@ -331,7 +341,7 @@ export function BooksPanel({
                         type="button"
                         onClick={() => setPendingDeleteId(null)}
                       >
-                        Keep book
+                        Keep list
                       </button>
                       <button
                         className="danger-button"
@@ -350,14 +360,14 @@ export function BooksPanel({
                       aria-pressed={isActive}
                       onClick={() => onUseBook(book.id)}
                     >
-                      {isActive ? "Using this book" : "Use for prospecting"}
+                      {isActive ? "Using this list" : "Use for prospecting"}
                     </button>
                     <div className="icon-button-group" aria-label={`Manage ${book.name}`}>
                       <button
                         className="icon-button"
                         type="button"
                         aria-label={`Edit ${book.name}`}
-                        title="Edit book"
+                        title="Edit account list"
                         onClick={() => openEditEditor(book)}
                       >
                         <Pencil aria-hidden="true" size={16} strokeWidth={2} />
@@ -366,7 +376,7 @@ export function BooksPanel({
                         className="icon-button icon-button-danger"
                         type="button"
                         aria-label={`Delete ${book.name}`}
-                        title="Delete book"
+                        title="Delete account list"
                         onClick={() => setPendingDeleteId(book.id)}
                       >
                         <Trash2 aria-hidden="true" size={16} strokeWidth={2} />
@@ -383,11 +393,11 @@ export function BooksPanel({
           <span className="empty-state-icon" aria-hidden="true">
             <BookOpen size={24} strokeWidth={1.8} />
           </span>
-          <h2>No books yet</h2>
+          <h2>No account lists yet</h2>
           <p>Import a clean account list to give reps a focused prospecting lane.</p>
           <button className="primary-button" type="button" onClick={openCreateEditor}>
             <Plus aria-hidden="true" size={17} strokeWidth={2.25} />
-            Create your first book
+            Create your first account list
           </button>
         </div>
       )}
@@ -408,15 +418,15 @@ export function BooksPanel({
           >
             <header className="modal-header">
               <div>
-                <p className="panel-eyebrow">Book setup</p>
+                <p className="panel-eyebrow">Account list setup</p>
                 <h2 id={editorTitleId}>
-                  {editor.bookId ? "Edit book of business" : "Create a book of business"}
+                  {editor.bookId ? "Edit account list" : "Create an account list"}
                 </h2>
               </div>
               <button
                 className="icon-button modal-close-button"
                 type="button"
-                aria-label="Close book editor"
+                aria-label="Close account list editor"
                 onClick={() => setEditor(null)}
               >
                 <X aria-hidden="true" size={18} strokeWidth={2} />
@@ -425,7 +435,7 @@ export function BooksPanel({
 
             <form className="book-editor-form" onSubmit={saveBook}>
               <label className="form-field">
-                <span className="form-label">Book name</span>
+                <span className="form-label">Account list name</span>
                 <input
                   autoFocus
                   required
@@ -467,11 +477,12 @@ export function BooksPanel({
                   aria-describedby={importHintId}
                   value={editor.rawDomains}
                   placeholder={"domain\nacme.com\nclay.com\nhttps://example.com/about"}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setFileError(null);
                     setEditor((current) =>
                       current ? { ...current, rawDomains: event.target.value } : current,
-                    )
-                  }
+                    );
+                  }}
                 />
               </label>
 
@@ -506,7 +517,7 @@ export function BooksPanel({
                   Cancel
                 </button>
                 <button className="primary-button" type="submit">
-                  {editor.bookId ? "Save changes" : "Create and use book"}
+                  {editor.bookId ? "Save changes" : "Create and use list"}
                 </button>
               </footer>
             </form>

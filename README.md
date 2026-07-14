@@ -1,18 +1,20 @@
 # Clay Prospector
 
-Clay Prospector is a rep-facing workspace for searching Clay's people and company database, constraining results to a book of business, appending Function or Workflow outputs, inspecting profiles, and exporting prospect lists.
+Clay Prospector is a rep-facing workspace for searching Clay's people and company database, constraining results to an account list, appending Function or Workflow outputs, inspecting profiles, and exporting prospect lists.
 
 ## What it includes
 
 - Dynamic People and Company filters loaded from Clay's current field catalog
-- People, Companies, and combined “People at companies” search modes
-- Server-enforced book-of-business domain scope
-- Saved searches and reusable domain books
+- Guided Company → People → Jobs & timing flow for combined prospecting
+- People, Companies, and combined “People at target companies” search outcomes
+- Server-applied account-list domain scope with fail-closed stale-list handling
+- Saved searches and reusable account lists
 - Prospect and company profile drawers with safe LinkedIn/website links
 - Routines with nested Clay-managed Functions, custom Functions, and Alpha Workflows
 - Manual Routine input/output mappings because Clay does not expose a Public API catalog or schemas
 - Inline Routine execution in batches of up to 100 rows with asynchronous result polling
 - Routine outputs appended to result rows before export
+- One-click Company → People handoff, work-email enrichment, and job-opening enrichment deduplicated by company
 - UTF-8 CSV export with nested-field flattening and spreadsheet-formula protection
 - Optional Supabase configuration sync
 - Responsive, Clay-inspired UI with keyboard and reduced-motion support
@@ -27,14 +29,15 @@ The Clay API key is never a Vercel environment variable, repository secret, Supa
 4. Browser code calls fixed same-origin API routes; it never calls Clay directly.
 5. The cookie is deleted when the rep disconnects and naturally expires with the browser session.
 
-Mutations require a same-origin request, responses are marked `no-store`, billable Routine starts are not blindly retried, and selected books are translated into a compatible live Clay domain filter on the server. If Clay does not expose a safe domain filter, the scoped search fails closed.
+Mutations require a same-origin request, responses are marked `no-store`, billable Routine starts are not blindly retried, and selected account lists are translated into a compatible live Clay domain filter on the server. If Clay does not expose a safe domain filter, the scoped search fails closed.
 
 For a private team deployment, set `CLAY_ALLOWED_WORKSPACE_IDS` to a comma-separated list of permitted Clay workspace IDs. This is an allowlist, not a Clay API key.
 
 ## Clay API constraints reflected in the product
 
 - Search is a three-step, stateful flow: discover filter fields, create a search, then consume result pages.
-- There is no separate join endpoint. Combined search uses Clay's People source with supported `company_*` fields.
+- There is no separate join endpoint. Combined search partitions Clay's live People catalog into Company, People, and Jobs & timing stages while preserving the exact field names.
+- Jobs are not a third Search source. Open jobs are appended through a configured Clay Function, with one Function input per unique company.
 - The Public API does not list Routines or return their schemas. Add a Routine manually with its full ID and mappings.
 - Custom Function IDs use the `function:t_...` form after API access is enabled in Clay.
 - Workflow IDs use the `workflow:wf_...` Routine form, but Workflow execution is explicitly labeled Alpha and must be enabled for the workspace.
@@ -84,10 +87,10 @@ In **Routines**, choose one of:
 - Custom Function
 - Workflow (Alpha)
 
-Paste the full Routine ID, map Routine input keys to result paths such as `first_name`, `url`, or `company.domain`, and optionally map result paths such as `email` to human-readable columns. If no output mappings are supplied, Prospector flattens the full Routine result into appended columns.
+Paste the full Routine ID, choose where the Routine should appear in Prospector, map Routine input keys to result paths such as `first_name`, `url`, or `company.domain`, and optionally map result paths such as `email` to human-readable columns. If no output mappings are supplied, Prospector flattens the full Routine result into appended columns.
 
-The “Enrich work email” card is a mapping starter only. It intentionally does not include a fake or workspace-specific Routine ID.
+The “Enrich work email” and “Company job openings” cards are mapping starters only. They intentionally do not include fake or workspace-specific Routine IDs.
 
 ## Data retention
 
-Search results and Routine results stay in browser memory for the current page session and are not written to Supabase. Only books, saved searches, and Routine configuration are eligible for persistence. Reps can clear saved configuration from Settings.
+Search results and Routine results stay in browser memory for the current page session and are not written to Supabase. Only account lists, saved searches, and Routine configuration are eligible for persistence. Reps can clear saved configuration from Settings.
